@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. — HUD</title>
+<style>
+  :root {
+    --bg-primary: #0a0e17;
+    --bg-glass: rgba(10, 20, 35, 0.75);
+    --accent: #00d4ff;
+    --accent-dim: #007a99;
+    --accent-glow: rgba(0, 212, 255, 0.35);
+    --text-primary: #e0f0ff;
+    --text-dim: #6a8a9a;
+    --danger: #ff4466;
+    --success: #00ffaa;
+    --border: rgba(0, 212, 255, 0.25);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-primary);
+    font-family: 'Segoe UI', 'SF Mono', 'Consolas', monospace;
+    color: var(--text-primary);
+    user-select: none;
+  }
+
+  #app {
+    display: grid;
+    grid-template-rows: 48px 1fr 140px;
+    height: 100vh;
+    gap: 0;
+  }
+
+  /* ── Top bar ─────────────────────────────────────────────── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    background: var(--bg-glass);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+  }
+
+  #brand {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  #status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: rgba(0, 212, 255, 0.08);
+    transition: all 0.3s ease;
+  }
+
+  #status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: all 0.3s ease;
+  }
+
+  #status-badge.idle { border-color: var(--text-dim); }
+  #status-badge.idle #status-dot { background: var(--text-dim); }
+
+  #status-badge.listening { border-color: var(--accent); }
+  #status-badge.listening #status-dot {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse-dot 1s infinite;
+  }
+
+  #status-badge.processing { border-color: #ffaa00; }
+  #status-badge.processing #status-dot {
+    background: #ffaa00;
+    box-shadow: 0 0 10px #ffaa00;
+    animation: pulse-dot 0.5s infinite;
+  }
+
+  #status-badge.speaking { border-color: var(--success); }
+  #status-badge.speaking #status-dot {
+    background: var(--success);
+    box-shadow: 0 0 10px var(--success);
+    animation: pulse-dot 0.3s infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.3); }
+  }
+
+  /* ── Main area: visualizer + transcript ──────────────────── */
+  #main {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  #visualizer-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow: hidden;
+  }
+
+  #arc-canvas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 400px;
+    height: 400px;
+    pointer-events: none;
+  }
+
+  #waveform-canvas {
+    position: relative;
+    width: 90%;
+    height: 80px;
+    margin-top: 20px;
+  }
+
+  #center-label {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    margin-top: 140px;
+  }
+
+  #center-label .label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  #center-label .hint {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 6px;
+    opacity: 0.6;
+  }
+
+  /* ── Transcript panel ────────────────────────────────────── */
+  #transcript-panel {
+    background: var(--bg-glass);
+    border-left: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #transcript-header {
+    padding: 12px 16px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #transcript-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    scroll-behavior: smooth;
+  }
+
+  #transcript-log::-webkit-scrollbar { width: 4px; }
+  #transcript-log::-webkit-scrollbar-track { background: transparent; }
+  #transcript-log::-webkit-scrollbar-thumb { background: var(--accent-dim); border-radius: 2px; }
+
+  .msg {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    max-width: 95%;
+    word-wrap: break-word;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    background: rgba(0, 212, 255, 0.15);
+    border: 1px solid rgba(0, 212, 255, 0.3);
+    color: var(--accent);
+  }
+
+  .msg.assistant {
+    align-self: flex-start;
+    background: rgba(0, 255, 170, 0.08);
+    border: 1px solid rgba(0, 255, 170, 0.2);
+    color: var(--success);
+  }
+
+  .msg.system {
+    align-self: center;
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 4px 8px;
+  }
+
+    #chat-input-wrap {
+    display: flex;
+    gap: 6px;
+    padding: 10px;
+    border-top: 1px solid var(--border);
+    background: rgba(0, 212, 255, 0.04);
+    flex-shrink: 0;
+  }
+
+  #chat-input {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s ease;
+  }
+
+  #chat-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  #chat-input::placeholder {
+    color: var(--text-dim);
+  }
+
+  #chat-send {
+    background: rgba(0, 212, 255, 0.15);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--accent);
+    padding: 0 12px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s ease;
+  }
+
+  #chat-send:hover {
+    background: rgba(0, 212, 255, 0.3);
+    box-shadow: 0 0 10px var(--accent-glow);
+  }
+
+  /* ── Bottom telemetry bar ─────────────────────────────────── */
+  #telemetry {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 24px;
+    background: var(--bg-glass);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    gap: 20px;
+  }
+
+  .tele-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 80px;
+  }
+
+  .tele-label {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .tele-value {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tele-bar {
+    width: 60px;
+    height: 3px;
+    background: rgba(0, 212, 255, 0.15);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .tele-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.5s ease;
+    border-radius: 2px;
+  }
+
+  /* ── Glow effects ─────────────────────────────────────────── */
+  .glow-text {
+    text-shadow: 0 0 8px var(--accent-glow);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <div id="brand">J.A.R.V.I.S.</div>
+    <div id="status-badge" class="idle">
+      <span id="status-dot"></span>
+      <span id="status-text">IDLE / LISTENING FOR WAKE WORD</span>
+    </div>
+  </div>
+
+  <!-- Main content -->
+  <div id="main">
+    <!-- Visualizer -->
+    <div id="visualizer-panel">
+      <canvas id="arc-canvas" width="400" height="400"></canvas>
+      <canvas id="waveform-canvas" width="600" height="80"></canvas>
+      <div id="center-label">
+        <div class="label">Say "Hey Jarvis"</div>
+        <div class="hint">or "Hello Jarvis"</div>
+      </div>
+    </div>
+
+        <!-- Transcript -->
+    <div id="transcript-panel">
+      <div id="transcript-header">Transcript Log</div>
+      <div id="transcript-log">
+        <div class="msg system">J.A.R.V.I.S. initialized</div>
+      </div>
+      <div id="chat-input-wrap">
+        <input id="chat-input" type="text" placeholder="Type a command… (Enter to send)" autocomplete="off" />
+        <button id="chat-send" title="Send">➤</button>
+      </div>
+    </div>
+
+  <!-- Telemetry -->
+  <div id="telemetry">
+    <div class="tele-item">
+      <span class="tele-label">CPU</span>
+      <span class="tele-value" id="tele-cpu">--%</span>
+      <div class="tele-bar"><div class="tele-bar-fill" id="tele-cpu-bar" style="width:0%"></div></div>
+    </div>
+    <div class="tele-item">
+      <span class="tele-label">RAM</span>
+      <span class="tele-value" id="tele-ram">--%</span>
+      <div class="tele-bar"><div class="tele-bar-fill" id="tele-ram-bar" style="width:0%"></div></div>
+    </div>
+    <div class="tele-item">
+      <span class="tele-label">Battery</span>
+      <span class="tele-value" id="tele-battery">--%</span>
+      <div class="tele-bar"><div class="tele-bar-fill" id="tele-battery-bar" style="width:0%"></div></div>
+    </div>
+    <div class="tele-item">
+      <span class="tele-label">RAM Used</span>
+      <span class="tele-value" id="tele-ram-gb">-- GB</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── WebSocket ──────────────────────────────────────────────────────────────
+const WS_URL = `ws://${location.host}/ws`;
+let ws = null;
+let reconnectTimer = null;
+
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    console.log('[JARVIS] WebSocket connected');
+    // Heartbeat
+    setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send('ping');
+      }
+    }, 25000);
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      handleMessage(msg);
+    } catch (e) {
+      console.error('[JARVIS] Parse error:', e);
+    }
+  };
+
+  ws.onclose = () => {
+    console.log('[JARVIS] WebSocket disconnected. Reconnecting...');
+    if (!reconnectTimer) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectWS();
+      }, 2000);
+    }
+  };
+
+  ws.onerror = (err) => {
+    console.error('[JARVIS] WebSocket error:', err);
+  };
+}
+
+function handleMessage(msg) {
+  switch (msg.type) {
+    case 'state':
+      updateState(msg.state);
+      break;
+    case 'transcript':
+      addTranscript(msg.role, msg.text);
+      break;
+    case 'telemetry':
+      updateTelemetry(msg.data);
+      break;
+  }
+}
+
+// ── State management ───────────────────────────────────────────────────────
+const stateBadge = document.getElementById('status-badge');
+const statusText = document.getElementById('status-text');
+
+const STATE_MAP = {
+  'IDLE': { cls: 'idle', label: 'IDLE / LISTENING FOR WAKE WORD' },
+  'LISTENING_WAKE': { cls: 'idle', label: 'IDLE / LISTENING FOR WAKE WORD' },
+  'ACTIVE_LISTENING': { cls: 'listening', label: 'ACTIVE / LISTENING' },
+  'PROCESSING': { cls: 'processing', label: 'PROCESSING' },
+  'SPEAKING': { cls: 'speaking', label: 'SPEAKING' },
+};
+
+function updateState(state) {
+  const info = STATE_MAP[state] || STATE_MAP['IDLE'];
+  stateBadge.className = info.cls;
+  statusText.textContent = info.label;
+}
+
+// ── Transcript ─────────────────────────────────────────────────────────────
+const transcriptLog = document.getElementById('transcript-log');
+
+function addTranscript(role, text) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.textContent = text;
+  transcriptLog.appendChild(div);
+  // Scroll to bottom
+  transcriptLog.scrollTop = transcriptLog.scrollHeight;
+  // Limit to 50 messages
+  while (transcriptLog.children.length > 50) {
+    transcriptLog.removeChild(transcriptLog.firstChild);
+  }
+}
+
+// ── Telemetry ──────────────────────────────────────────────────────────────
+function updateTelemetry(data) {
+  const cpu = data.cpu_percent || 0;
+  const ram = data.ram_percent || 0;
+  const battery = data.battery_percent;
+
+  document.getElementById('tele-cpu').textContent = `${cpu}%`;
+  document.getElementById('tele-cpu-bar').style.width = `${cpu}%`;
+
+  document.getElementById('tele-ram').textContent = `${ram}%`;
+  document.getElementById('tele-ram-bar').style.width = `${ram}%`;
+
+  if (battery !== null && battery !== undefined) {
+    document.getElementById('tele-battery').textContent = `${battery}%`;
+    document.getElementById('tele-battery-bar').style.width = `${battery}%`;
+  } else {
+    document.getElementById('tele-battery').textContent = 'AC';
+    document.getElementById('tele-battery-bar').style.width = '100%';
+  }
+
+  document.getElementById('tele-ram-gb').textContent = `${data.ram_used_gb || 0} GB`;
+}
+
+// ── Arc Reactor Canvas ─────────────────────────────────────────────────────
+const arcCanvas = document.getElementById('arc-canvas');
+const arcCtx = arcCanvas.getContext('2d');
+const ARC_SIZE = 400;
+arcCanvas.width = ARC_SIZE;
+arcCanvas.height = ARC_SIZE;
+
+let time = 0;
+let audioLevel = 0; // 0-1, simulated from state
+
+function drawArcReactor() {
+  const cx = ARC_SIZE / 2;
+  const cy = ARC_SIZE / 2;
+  const t = time;
+
+  arcCtx.clearRect(0, 0, ARC_SIZE, ARC_SIZE);
+
+  // Get current state for color
+  const state = stateBadge.className;
+  let accent = '#00d4ff';
+  if (state === 'processing') accent = '#ffaa00';
+  if (state === 'speaking') accent = '#00ffaa';
+  if (state === 'listening') accent = '#00d4ff';
+
+  // Outer glow ring
+  const pulse = 0.3 + 0.7 * audioLevel;
+  const outerGrad = arcCtx.createRadialGradient(cx, cy, 60, cx, cy, 180);
+  outerGrad.addColorStop(0, `rgba(0, 212, 255, ${0.08 * pulse})`);
+  outerGrad.addColorStop(1, 'rgba(0, 212, 255, 0)');
+  arcCtx.fillStyle = outerGrad;
+  arcCtx.beginPath();
+  arcCtx.arc(cx, cy, 180, 0, Math.PI * 2);
+  arcCtx.fill();
+
+  // Rotating rings
+  for (let ring = 0; ring < 3; ring++) {
+    const radius = 70 + ring * 30;
+    const speed = 0.5 + ring * 0.3;
+    const segments = 12;
+    const gap = 0.15;
+
+    arcCtx.save();
+    arcCtx.translate(cx, cy);
+    arcCtx.rotate(t * speed * (ring % 2 === 0 ? 1 : -1));
+
+    for (let i = 0; i < segments; i++) {
+      const startAngle = (i / segments) * Math.PI * 2 + gap;
+      const endAngle = ((i + 1) / segments) * Math.PI * 2 - gap;
+
+      arcCtx.beginPath();
+      arcCtx.arc(0, 0, radius, startAngle, endAngle);
+      arcCtx.strokeStyle = accent;
+      arcCtx.lineWidth = 2 + (1 - ring) * 1.5;
+      arcCtx.globalAlpha = 0.3 + pulse * 0.5 * (1 - ring * 0.3);
+      arcCtx.stroke();
+    }
+    arcCtx.restore();
+  }
+
+  // Inner core glow
+  const coreGrad = arcCtx.createRadialGradient(cx, cy, 0, cx, cy, 50);
+  coreGrad.addColorStop(0, `rgba(0, 212, 255, ${0.4 * pulse})`);
+  coreGrad.addColorStop(0.5, `rgba(0, 212, 255, ${0.15 * pulse})`);
+  coreGrad.addColorStop(1, 'rgba(0, 212, 255, 0)');
+  arcCtx.fillStyle = coreGrad;
+  arcCtx.beginPath();
+  arcCtx.arc(cx, cy, 50, 0, Math.PI * 2);
+  arcCtx.fill();
+
+  // Core ring
+  arcCtx.beginPath();
+  arcCtx.arc(cx, cy, 35, 0, Math.PI * 2);
+  arcCtx.strokeStyle = accent;
+  arcCtx.lineWidth = 3;
+  arcCtx.globalAlpha = 0.8 * pulse;
+  arcCtx.stroke();
+
+  // Center dot
+  arcCtx.beginPath();
+  arcCtx.arc(cx, cy, 8, 0, Math.PI * 2);
+  arcCtx.fillStyle = accent;
+  arcCtx.globalAlpha = 0.6 + 0.4 * pulse;
+  arcCtx.fill();
+
+  arcCtx.globalAlpha = 1;
+}
+
+// ── Waveform Canvas ────────────────────────────────────────────────────────
+const waveCanvas = document.getElementById('waveform-canvas');
+const waveCtx = waveCanvas.getContext('2d');
+waveCanvas.width = 600;
+waveCanvas.height = 80;
+
+function drawWaveform() {
+  const w = waveCanvas.width;
+  const h = waveCanvas.height;
+  waveCtx.clearRect(0, 0, w, h);
+
+  const state = stateBadge.className;
+  let accent = '#00d4ff';
+  if (state === 'speaking') accent = '#00ffaa';
+  if (state === 'processing') accent = '#ffaa00';
+
+  waveCtx.strokeStyle = accent;
+  waveCtx.lineWidth = 2;
+  waveCtx.globalAlpha = 0.6;
+
+  waveCtx.beginPath();
+  const mid = h / 2;
+  const amp = state === 'listening' || state === 'speaking' ? 20 + audioLevel * 20 : 5;
+
+  for (let x = 0; x < w; x++) {
+    const nx = x / w;
+    const y = mid + Math.sin(nx * Math.PI * 8 + time * 3) * amp * Math.sin(nx * Math.PI);
+    if (x === 0) waveCtx.moveTo(x, y);
+    else waveCtx.lineTo(x, y);
+  }
+  waveCtx.stroke();
+
+  // Second harmonic
+  waveCtx.globalAlpha = 0.3;
+  waveCtx.beginPath();
+  for (let x = 0; x < w; x++) {
+    const nx = x / w;
+    const y = mid + Math.sin(nx * Math.PI * 14 - time * 2.5) * amp * 0.6 * Math.sin(nx * Math.PI);
+    if (x === 0) waveCtx.moveTo(x, y);
+    else waveCtx.lineTo(x, y);
+  }
+  waveCtx.stroke();
+
+  waveCtx.globalAlpha = 1;
+}
+
+// ── Animation loop ─────────────────────────────────────────────────────────
+function animate() {
+  time += 0.016;
+
+  // Simulate audio level based on state
+  const state = stateBadge.className;
+  if (state === 'listening' || state === 'speaking') {
+    audioLevel = 0.3 + 0.4 * Math.abs(Math.sin(time * 4)) + 0.2 * Math.random();
+  } else {
+    audioLevel *= 0.95; // decay
+  }
+
+  drawArcReactor();
+  drawWaveform();
+  requestAnimationFrame(animate);
+}
+
+// ── Chat input ────────────────────────────────────────────────────────────
+const chatInput = document.getElementById('chat-input');
+const chatSend = document.getElementById('chat-send');
+
+function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+  // Show it in the transcript as the user's message
+  addTranscript('user', text);
+  // Send to backend via WebSocket
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'chat', text }));
+  } else {
+    addTranscript('system', 'Not connected to backend');
+  }
+  chatInput.value = '';
+}
+
+chatSend.addEventListener('click', sendChat);
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendChat();
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+connectWS();
+animate();
+
+// Seed initial transcript message
+setTimeout(() => {
+  addTranscript('system', 'Listening for wake word...');
+}, 500);
+</script>
+</body>
+</html>
